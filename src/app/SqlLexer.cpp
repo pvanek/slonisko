@@ -92,6 +92,12 @@ SqlLexer::SqlLexer(QObject *parent) : QsciLexerCustom(parent)
 void SqlLexer::refreshPalette()
 {
     m_dark = QGuiApplication::palette().color(QPalette::Base).lightness() < 128;
+    // QsciLexer asks for a style's defaults only once and keeps them, so a
+    // new theme has to be pushed into every style.
+    for (int style = Default; style < StyleCount; ++style) {
+        setColor(defaultColor(style), style);
+        setPaper(defaultPaper(style), style);
+    }
 }
 
 QString SqlLexer::description(int style) const
@@ -369,7 +375,9 @@ QColor SqlLexer::color(int style, bool isDark)
 
 QColor SqlLexer::defaultPaper(int) const
 {
-    return QGuiApplication::palette().color(QPalette::Base);
+    // A dark theme's Base is barely darker than its windows, so the text area
+    // would not stand apart from the panels around it; Dark does.
+    return QGuiApplication::palette().color(m_dark ? QPalette::Dark : QPalette::Base);
 }
 
 QFont SqlLexer::defaultFont(int style) const

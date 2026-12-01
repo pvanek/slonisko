@@ -5,6 +5,7 @@
 #include "SqlEditor.h"
 #include "SqlLexer.h"
 
+#include <QApplication>
 #include <QMenu>
 #include <QTest>
 
@@ -27,6 +28,20 @@ qsizetype find(SqlEditor &e, const char *text, int nth = 0)
     for (int i = 0; i <= nth; ++i)
         at = all.indexOf(text, at + 1);
     return at;
+}
+
+QColor paperAt(SqlEditor &e, int style)
+{
+    const long bgr = e.SendScintilla(QsciScintillaBase::SCI_STYLEGETBACK, style);
+    return QColor(int(bgr & 0xff), int((bgr >> 8) & 0xff), int((bgr >> 16) & 0xff));
+}
+
+QPalette themePalette(const QColor &base, const QColor &dark)
+{
+    QPalette palette = QApplication::palette();
+    palette.setColor(QPalette::Base, base);
+    palette.setColor(QPalette::Dark, dark);
+    return palette;
 }
 
 } // namespace
@@ -53,6 +68,29 @@ private Q_SLOTS:
         e.setText(QStringLiteral("SELECT c.name, c. text FROM c"));
         QCOMPARE(styleAt(e, find(e, "name")), int(SqlLexer::Identifier));
         QCOMPARE(styleAt(e, find(e, "text")), int(SqlLexer::Identifier));
+    }
+
+    // A dark theme's text area takes the palette's Dark, a light one its Base,
+    // and an editor already open follows a change of theme.
+    void paperFollowsTheme()
+    {
+        const QPalette original = QApplication::palette();
+        const QColor lightBase(0xfc, 0xfc, 0xfc), lightDark(0x88, 0x88, 0x88);
+        const QColor darkBase(0x1e, 0x20, 0x22), darkDark(0x0c, 0x0d, 0x0e);
+
+        QApplication::setPalette(themePalette(lightBase, lightDark));
+        SqlEditor e;
+        e.setText(QStringLiteral("SELECT 1"));
+        QCOMPARE(paperAt(e, SqlLexer::Default), lightBase);
+        QCOMPARE(paperAt(e, SqlLexer::Keyword), lightBase);
+
+        QApplication::setPalette(themePalette(darkBase, darkDark));
+        QTRY_COMPARE(paperAt(e, SqlLexer::Default), darkDark);
+        QCOMPARE(paperAt(e, SqlLexer::Keyword), darkDark);
+        // The syntax colours switch with it.
+        QCOMPARE(e.lexer()->color(SqlLexer::Keyword), SqlLexer::color(SqlLexer::Keyword, true));
+
+        QApplication::setPalette(original);
     }
 
     // Editing one line restyles the following ones when it changes their
