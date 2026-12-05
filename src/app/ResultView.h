@@ -48,6 +48,8 @@ public:
     void finish(const QString &status);
     void showError(const QString &message);
     void showMessage(const QString &text);
+    // The message or error shown instead of rows; empty when rows are shown.
+    QString message() const;
     // What the Run Again button does; none disables it.
     void setRerun(std::function<void()> rerun);
     // Clicking a column's header sorts by it, again the other way round, a

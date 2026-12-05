@@ -152,6 +152,27 @@ private Q_SLOTS:
         QCOMPARE(m_tab->connection()->transactionStatus(), PQTRANS_IDLE);
     }
 
+    // The last outcome goes as soon as a statement starts, so a long one
+    // that returns nothing shows it is running.
+    void runningStatement()
+    {
+        setText("SELECT 1;");
+        runAndWait();
+        QCOMPARE(model()->rowCount(), 1);
+
+        setText("DO $$ BEGIN PERFORM pg_sleep(1); END $$;");
+        m_tab->run();
+        ResultView *view = m_tab->resultPanel()->results();
+        QVERIFY(view->isRunning());
+        QVERIFY(!view->showsRows());
+        QCOMPARE(model()->rowCount(), 0);
+        QCOMPARE(view->message(), QStringLiteral("Running statement…"));
+
+        QVERIFY(QTest::qWaitFor([&] { return !m_tab->isRunning(); }, 10'000));
+        QVERIFY(!view->isRunning());
+        QVERIFY2(view->message().startsWith(QLatin1String("DO in ")), qPrintable(view->message()));
+    }
+
     void rowLimit()
     {
         m_tab->setRowLimit(500);

@@ -985,6 +985,11 @@ void ResultView::showMessage(const QString &text)
     setMessage(text, false);
 }
 
+QString ResultView::message() const
+{
+    return m_stack->currentWidget() == m_messagePage ? m_message->text() : QString();
+}
+
 void ResultView::setRerun(std::function<void()> rerun)
 {
     m_rerun = std::move(rerun);

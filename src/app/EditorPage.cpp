@@ -733,6 +733,16 @@ void EditorPage::startNext()
     // its rows.
     if (m_current->kind == Job::Kind::Statement && !m_current->view)
         m_current->view = m_panel->results();
+    // Rows come only once a statement finished, and some return none: until
+    // then, the view would show the last statement's outcome as if nothing
+    // ran, which on a long VACUUM looks like a hang.
+    if (m_current->kind == Job::Kind::Statement && m_current->view) {
+        ResultView *view = m_current->view;
+        m_shownQueries.remove(view);
+        view->setRerun({});
+        view->begin(preview(m_current->sql));
+        view->showMessage(tr("Running statement…"));
+    }
     m_rowsShown = false;
     m_rows = 0;
     m_commandTag.clear();
@@ -863,13 +873,13 @@ void EditorPage::onFinished()
             if (m_rowsShown) {
                 view->finish(m_limited ? tr("First %n row(s), %1 ms", nullptr, int(m_rows)).arg(ms)
                                        : tr("%n row(s), %1 ms", nullptr, int(m_rows)).arg(ms));
-            } else if (!m_failed) {
-                // What is shown now is not a query's rows: nothing to run again.
-                view->setRerun({});
-                view->showMessage(
-                    m_commandTag.isEmpty()
-                        ? tr("Done in %1 ms.").arg(ms)
-                        : tr("%1 in %2 ms.").arg(QString::fromUtf8(m_commandTag)).arg(ms));
+            } else {
+                view->finish(tr("%1 ms").arg(ms));
+                if (!m_failed)
+                    view->showMessage(
+                        m_commandTag.isEmpty()
+                            ? tr("Done in %1 ms.").arg(ms)
+                            : tr("%1 in %2 ms.").arg(QString::fromUtf8(m_commandTag)).arg(ms));
             }
             // The grid holds every row unless the row limit stopped the
             // query, which decides what an export of "all rows" has to do.
