@@ -5,7 +5,7 @@
 
 Every release on
 [GitHub](https://github.com/pvanek/slonisko/releases) has packages for
-macOS (Apple silicon and Intel), Windows and Linux (Flatpak), and a
+macOS (Apple silicon), Windows and Linux (Flatpak), and a
 `SHA256SUMS` file listing their checksums.
 
 The macOS and Windows packages are not signed with a certificate from Apple
@@ -31,9 +31,14 @@ Get-FileHash Slonisko-*-setup.exe               # Windows, PowerShell
 ```{index} macOS, Gatekeeper, quarantine, xattr
 ```
 
-Download the disk image for your processor: `macos-arm64` for Apple
-silicon, `macos-x86_64` for Intel. Open it and drag *Slonisko* to
+Download the `macos-arm64` disk image, open it and drag *Slonisko* to
 *Applications*.
+
+There is no package for Intel Macs: Homebrew, which the macOS build takes
+its libraries from, no longer provides them prebuilt for Intel. On an Intel
+Mac, build slonisko yourself with `tools/macos/build.sh` (see the
+[build instructions](development/building.md)); it takes a while, as
+Homebrew compiles Qt from source.
 
 The browser marks every downloaded file as quarantined, and macOS will not
 open a quarantined program that Apple has not notarised. On the first

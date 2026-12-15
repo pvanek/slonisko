@@ -178,13 +178,18 @@ instead of this checkout, and the metainfo wants screenshots.
 ## Releases
 
 `.github/workflows/release.yml` runs these scripts on GitHub for every tag
-`v<version>`: macOS on Apple silicon and on Intel, Windows, and the Flatpak.
+`v<version>`: macOS on Apple silicon, Windows, and the Flatpak. There is no
+Intel macOS package, as Homebrew no longer has prebuilt Qt for Intel and
+compiling it takes the runner hours.
 The tag has to match `VERSION` in `CMakeLists.txt`, or nothing is built.
 The packages, with a `SHA256SUMS` of them, go into a draft release; its
 notes are written by hand before it is published, as they are the changelog
 the manual points to. Started by hand instead (*Run workflow*), it builds
 the packages from any branch and keeps them as the run's artifacts, without
-a release.
+a release. Given an existing tag in its *tag* field, a run started by hand
+builds that tag's source with the branch's workflow and drafts the tag's
+release: the way to package a release again once the workflow has changed,
+without moving the tag.
 
 ```sh
 version=$(sed -n 's/^ *VERSION \([0-9.]*\)$/\1/p' CMakeLists.txt | head -n 1)

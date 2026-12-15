@@ -1,10 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Petr Vanek
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Packages for macOS, Windows and Flatpak, for every tag v<version>. Each job
-# runs the same script as a build by hand (see tools/README.md); the last one
-# collects the packages into a draft release, to be given its notes and
-# published by hand.
+# Packages for macOS (Apple silicon), Windows and Flatpak, for every tag
+# v<version>. Each job runs the same script as a build by hand (see
+# tools/README.md); the last one collects the packages into a draft release,
+# to be given its notes and published by hand.
 
 name: Release
 
@@ -12,11 +12,24 @@ on:
   push:
     tags: ['v*']
   # A dry run from any branch: the packages are built and kept as the run's
-  # artifacts, and no release is made.
+  # artifacts, and no release is made. Given a tag, the run builds that tag's
+  # source with this workflow instead, and drafts its release: a way to
+  # package a release again after the workflow changed, without moving the
+  # tag.
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build and release, such as v0.1.8 (empty for a dry run)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
+
+env:
+  # The tag being released, if any, and the source the packages are built from.
+  RELEASE_TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+  SOURCE_REF: ${{ inputs.tag || github.ref }}
 
 jobs:
   version:
@@ -25,34 +38,31 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
       - id: version
         # A tag that disagrees with CMakeLists.txt would ship packages named
         # and labelled with the other version.
         run: |
           version=$(sed -n 's/^ *VERSION \([0-9.]*\)$/\1/p' CMakeLists.txt | head -n 1)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
-              echo "::error::Tag $GITHUB_REF_NAME, but CMakeLists.txt says $version"
+          if [ -n "$RELEASE_TAG" ] && [ "$RELEASE_TAG" != "v$version" ]; then
+              echo "::error::Tag $RELEASE_TAG, but CMakeLists.txt says $version"
               exit 1
           fi
 
   macos:
     needs: version
-    strategy:
-      fail-fast: false
-      matrix:
-        # Homebrew builds for the processor it runs on, so one runner each.
-        include:
-          - runner: macos-15
-            arch: arm64
-          - runner: macos-15-intel
-            arch: x86_64
-    runs-on: ${{ matrix.runner }}
+    # Apple silicon only. Homebrew no longer has prebuilt packages for Intel,
+    # so an Intel runner compiles Qt from source, for hours, and often fails.
+    runs-on: macos-15
     env:
       # Secrets cannot be tested in "if:"; their presence can, through env.
       MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
 
       # Without these secrets the bundle is signed ad hoc, as build.sh does
       # on a Mac with no Developer ID.
@@ -84,16 +94,16 @@ jobs:
           SLONISKO_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
         run: tools/macos/build.sh
 
-      # Both processors make Slonisko-<version>.dmg; the release needs both.
+      # Named after the processor, as Intel packages were once made too.
       - name: Name the disk image after its processor
         run: |
           mkdir dist
           mv "build-macos/Slonisko-${{ needs.version.outputs.version }}.dmg" \
-              "dist/Slonisko-${{ needs.version.outputs.version }}-macos-${{ matrix.arch }}.dmg"
+              "dist/Slonisko-${{ needs.version.outputs.version }}-macos-arm64.dmg"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: macos-${{ matrix.arch }}
+          name: macos-arm64
           path: dist/*
           if-no-files-found: error
 
@@ -106,6 +116,8 @@ jobs:
       PG_VERSION: '17.6-1'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
 
       - uses: jurplel/install-qt-action@v4
         with:
@@ -141,6 +153,8 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
       - uses: flathub-infra/flatpak-github-actions/flatpak-builder@master
         with:
           manifest-path: tools/flatpak/cz.yarpen.slonisko.yml
@@ -149,7 +163,7 @@ jobs:
 
   release:
     needs: [version, macos, windows, flatpak]
-    if: github.ref_type == 'tag'
+    if: inputs.tag != '' || github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -169,6 +183,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
+          gh release create "$RELEASE_TAG" dist/* \
               --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes \
               --title "Slonisko ${{ needs.version.outputs.version }}"
